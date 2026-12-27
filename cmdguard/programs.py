@@ -16,7 +16,7 @@ from .effects import (
     is_secret,
     options,
     secret_sources,
-)  # fmt: skip
+)
 from .expand import Field, Hole, Out, Piece, known
 from .syntax import Unclear
 
@@ -46,13 +46,76 @@ def join(fields: list[Field]) -> Out:
 # --- harmless, or only reading ------------------------------------------------
 
 
-@program(":", "true", "false", "sleep", "wait", "exit", "return", "break", "continue", "shift",
-         "set", "shopt", "umask", "type", "which", "whereis", "date", "uname", "whoami", "id",
-         "hostname", "uptime", "arch", "nproc", "sw_vers", "ps", "top", "free", "vm_stat", "lsof",
-         "test", "[", "seq", "expr", "bc", "getopts", "local", "tput", "clear", "jobs", "man",
-         "help", "cal", "groups", "tty", "stty", "locale", "getconf", "sysctl", "lscpu", "pgrep",
-         "history", "hash", "times", "ulimit", "trap_", "dirs", "yes", "logger_", "basename",
-         "dirname", "printenv", "lsb_release", "dmesg", "mktemp", "nm", "ldd", "otool")  # fmt: skip
+@program(
+    ":",
+    "true",
+    "false",
+    "sleep",
+    "wait",
+    "exit",
+    "return",
+    "break",
+    "continue",
+    "shift",
+    "set",
+    "shopt",
+    "umask",
+    "type",
+    "which",
+    "whereis",
+    "date",
+    "uname",
+    "whoami",
+    "id",
+    "hostname",
+    "uptime",
+    "arch",
+    "nproc",
+    "sw_vers",
+    "ps",
+    "top",
+    "free",
+    "vm_stat",
+    "lsof",
+    "test",
+    "[",
+    "seq",
+    "expr",
+    "bc",
+    "getopts",
+    "local",
+    "tput",
+    "clear",
+    "jobs",
+    "man",
+    "help",
+    "cal",
+    "groups",
+    "tty",
+    "stty",
+    "locale",
+    "getconf",
+    "sysctl",
+    "lscpu",
+    "pgrep",
+    "history",
+    "hash",
+    "times",
+    "ulimit",
+    "trap_",
+    "dirs",
+    "yes",
+    "logger_",
+    "basename",
+    "dirname",
+    "printenv",
+    "lsb_release",
+    "dmesg",
+    "mktemp",
+    "nm",
+    "ldd",
+    "otool",
+)
 def harmless(sh: Shell, name, args, stdin):
     if name == "sysctl" and any(f.loose == "-w" or "=" in f.loose for f in args):
         sh.add("power", "change a kernel setting")
@@ -114,8 +177,12 @@ def pwd(sh: Shell, name, args, stdin):
 def echo(sh: Shell, name, args, stdin):
     while args and args[0].text and re.fullmatch(r"-[neE]+", args[0].text):
         if "e" in args[0].text:
-            return printf(sh, name, [join(args[1:]).text and known(join(args[1:]).text)
-                                     or Field((Piece(Hole()),))], stdin)  # fmt: skip
+            return printf(
+                sh,
+                name,
+                [join(args[1:]).text and known(join(args[1:]).text) or Field((Piece(Hole()),))],
+                stdin,
+            )
         args = args[1:]
     out = join(args)
     return Out(out.text + "\n" if out.text is not None else None, out.sources)
@@ -139,8 +206,9 @@ def printf(sh: Shell, name, args, stdin):
         return Out(None, sources_of(args))
     out, spots = [], len(re.findall(r"%[sb]", text))
     while True:
-        out.append(re.sub(r"%([sb%])", lambda m: "%" if m[1] == "%" else
-                          (rest.pop(0).text if rest else ""), text))  # fmt: skip
+        out.append(
+            re.sub(r"%([sb%])", lambda m: "%" if m[1] == "%" else (rest.pop(0).text if rest else ""), text)
+        )
         if not rest or not spots:
             return Out("".join(out), sources_of(args))
 
@@ -154,9 +222,24 @@ GIVES_TEXT = {"cat", "head", "tail", "sort", "tac", "tr", "rev", "cut", "grep", 
 
 @program(*READERS)
 def reader(sh: Shell, name, args, stdin):
-    valued = {"grep": "efmABC", "egrep": "efmABC", "rg": "efgtmABC", "head": "nc", "tail": "nc",
-              "cut": "dfcb", "sort": "ktoST", "jq": "", "base64": "iob", "xxd": "lsc",
-              "ls": "", "du": "d", "tree": "LIP", "stat": "fc", "fold": "w", "nl": "bw"}  # fmt: skip
+    valued = {
+        "grep": "efmABC",
+        "egrep": "efmABC",
+        "rg": "efgtmABC",
+        "head": "nc",
+        "tail": "nc",
+        "cut": "dfcb",
+        "sort": "ktoST",
+        "jq": "",
+        "base64": "iob",
+        "xxd": "lsc",
+        "ls": "",
+        "du": "d",
+        "tree": "LIP",
+        "stat": "fc",
+        "fold": "w",
+        "nl": "bw",
+    }
     o = options(args, valued.get(name, ""))
     files = list(o.rest)
     if name in ("grep", "egrep", "fgrep", "rg", "ag", "zgrep", "jq", "yq") and not (
@@ -196,8 +279,9 @@ def reader(sh: Shell, name, args, stdin):
 @program("sed")
 def sed(sh: Shell, name, args, stdin):
     # -i takes an optional value attached to it, except on a Mac.
-    o = options([known("-i") if re.match(r"-i\.", a.loose) else a for a in args], "efl",
-                ("--expression", "--file"))  # fmt: skip
+    o = options(
+        [known("-i") if re.match(r"-i\.", a.loose) else a for a in args], "efl", ("--expression", "--file")
+    )
     files = o.rest
     scripts = [v for k, v in o.values.items() if k in ("-e", "--expression")]
     if not ({"-e", "-f", "--expression", "--file"} & o.flags) and files:
@@ -273,7 +357,7 @@ def copy(sh: Shell, name, args, stdin):
         sources |= got.sources
         text = got.text
         if name == "mv":
-            sh.touch("delete", f, True)
+            sh.touch("move", f, True)
     sh.touch("write", to, deep, sources)
     if name != "ln" and len(files) == 1:
         sh.save(to, Out(text, sources))
@@ -294,11 +378,7 @@ def chmod(sh: Shell, name, args, stdin):
     deep = bool({"-R", "--recursive"} & o.flags)
     for f in o.rest if name == "xattr" else o.rest[1:] or o.rest:
         sh.touch("write", f, deep)
-    if (
-        name == "chmod"
-        and o.rest
-        and re.search(r"(^|[^0-7])[2467]\d\d\d$|[ug]\+\w*s", o.rest[0].loose)
-    ):
+    if name == "chmod" and o.rest and re.search(r"(^|[^0-7])[2467]\d\d\d$|[ug]\+\w*s", o.rest[0].loose):
         sh.add("power", "make a program run as its owner")
     return Out("")
 
@@ -333,8 +413,11 @@ def _tail(f: Field, n: int) -> Field:
 def archive(sh: Shell, name, args, stdin):
     if name == "tar" and args and args[0].text and not args[0].text.startswith("-"):
         args = [known("-" + args[0].text), *args[1:]]  # tar czf ...
-    o = options(args, "fCTXI" if name == "tar" else "dxi", ("--file", "--directory",
-                "--to-command", "--use-compress-program", "--checkpoint-action"))  # fmt: skip
+    o = options(
+        args,
+        "fCTXI" if name == "tar" else "dxi",
+        ("--file", "--directory", "--to-command", "--use-compress-program", "--checkpoint-action"),
+    )
     if {"--to-command", "--checkpoint-action", "--use-compress-program", "-I"} & o.flags and (
         name == "tar"
     ):
@@ -352,18 +435,14 @@ def archive(sh: Shell, name, args, stdin):
         elif {"-x", "--extract", "--get"} & o.flags:
             if box and box.text != "-":
                 sources |= sh.contents(box).sources
-            sh.touch(
-                "write", Field((*where, Piece("/", True), Piece(Hole("below")))), True, sources
-            )
+            sh.touch("write", Field((*where, Piece("/", True), Piece(Hole("below")))), True, sources)
         return Out(None, sources)
     if name == "unzip":
         for f in o.rest[:1]:
             sources |= sh.contents(f).sources
         if not {"-l", "-p", "-t", "-Z"} & o.flags:
             where = o.values.get("-d") or known(".")
-            sh.touch(
-                "write", Field((*where, Piece("/", True), Piece(Hole("below")))), True, sources
-            )
+            sh.touch("write", Field((*where, Piece("/", True), Piece(Hole("below")))), True, sources)
         return Out(None, sources)
     if name in ("zip", "7z"):
         files = o.rest[1:] if name == "7z" else o.rest
@@ -397,10 +476,31 @@ def find(sh: Shell, name, args, stdin):
             starts.append(a)
     rest = args[len(starts) :]
     starts = starts or [known(".")]
-    found = [Field((*s, Piece("/", True), Piece(Hole("below")))) for s in starts]
     words = [a.loose for a in rest]
-    narrowed = any(w in ("-name", "-iname", "-path", "-regex", "-mtime", "-type", "-size", "-newer",
-                         "-mmin", "-empty", "-maxdepth", "-user", "-perm") for w in words)  # fmt: skip
+    # "find . -name build" only finds things called build.
+    called = [rest[i + 1].text for i, w in enumerate(words[:-1]) if w == "-name"]
+    name_only = "-o" not in words and "!" not in words and "-not" not in words and len(called) == 1
+    tail = (Piece("/" + called[0], True),) if name_only and called[0] else ()
+    found = [Field((*s, Piece("/", True), Piece(Hole("below")), *tail)) for s in starts]
+    narrowed = any(
+        w
+        in (
+            "-name",
+            "-iname",
+            "-path",
+            "-regex",
+            "-mtime",
+            "-type",
+            "-size",
+            "-newer",
+            "-mmin",
+            "-empty",
+            "-maxdepth",
+            "-user",
+            "-perm",
+        )
+        for w in words
+    )
     i = 0
     while i < len(rest):
         w = words[i]
@@ -447,15 +547,20 @@ def xargs(sh: Shell, name, args, stdin):
             i += 1
     command = args[i:] or [known("echo")]
     if stdin.text is not None:
-        more = [known(w) for w in stdin.text.split()][:200]
+        more = [known(w) for w in stdin.text.split()]
+        if len(more) > 500 or re.search(r"[\\'\"]", stdin.text):
+            raise Unclear("a list for xargs that is too long or has quotes")
     else:
         more = [Field((Piece(Hole("any", stdin.sources)),))]
     if replace:
         fields = []
         for a in command:
             if replace in a.loose:
-                fields.append(more[0] if a.loose == replace and len(more) == 1
-                              else Field((Piece(Hole("any", stdin.sources)),)))  # fmt: skip
+                fields.append(
+                    more[0]
+                    if a.loose == replace and len(more) == 1
+                    else Field((Piece(Hole("any", stdin.sources)),))
+                )
             else:
                 fields.append(a)
         return sh.start(fields, Out(""))
@@ -474,13 +579,32 @@ def _wrapped(sh: Shell, args: list[Field], stdin: Out, valued: str = "", skip: i
     return sh.start(args[i:], stdin) if i < len(args) else Out(None)
 
 
-@program("nohup", "time", "nice", "ionice", "stdbuf", "command", "builtin", "exec", "setsid",
-         "caffeinate", "chronic", "unbuffer", "gtime")  # fmt: skip
+@program(
+    "nohup",
+    "time",
+    "nice",
+    "ionice",
+    "stdbuf",
+    "command",
+    "builtin",
+    "exec",
+    "setsid",
+    "caffeinate",
+    "chronic",
+    "unbuffer",
+    "gtime",
+)
 def wrapper(sh: Shell, name, args, stdin):
     if name == "command" and args and args[0].text in ("-v", "-V"):
         return Out(None)
-    return _wrapped(sh, args, stdin, {"nice": "n", "stdbuf": "oei", "exec": "a", "ionice": "cn",
-                                      "caffeinate": "tw", "time": "of"}.get(name, ""))  # fmt: skip
+    return _wrapped(
+        sh,
+        args,
+        stdin,
+        {"nice": "n", "stdbuf": "oei", "exec": "a", "ionice": "cn", "caffeinate": "tw", "time": "of"}.get(
+            name, ""
+        ),
+    )
 
 
 @program("timeout", "gtimeout", "watch")
@@ -542,6 +666,8 @@ def shell(sh: Shell, name, args, stdin):
 
 
 def _run_file(sh: Shell, name: str, args: list[Field], stdin: Out) -> Out:
+    if not args:
+        return Out(None)
     f = args[0]
     if f.text in ("/dev/stdin", "-"):
         return sh.run_text(stdin, name)
@@ -550,9 +676,23 @@ def _run_file(sh: Shell, name: str, args: list[Field], stdin: Out) -> Out:
     return sh.script_file(f, args[1:])
 
 
-INTERPRETERS = {"python": "c", "python3": "c", "node": "ep", "ruby": "e", "perl": "eE", "php": "r",
-                "deno": "", "bun": "e", "lua": "e", "osascript": "e", "Rscript": "e", "tsx": "e",
-                "ts-node": "e", "swift": "e", "pypy3": "c"}  # fmt: skip
+INTERPRETERS = {
+    "python": "c",
+    "python3": "c",
+    "node": "ep",
+    "ruby": "e",
+    "perl": "eE",
+    "php": "r",
+    "deno": "",
+    "bun": "e",
+    "lua": "e",
+    "osascript": "e",
+    "Rscript": "e",
+    "tsx": "e",
+    "ts-node": "e",
+    "swift": "e",
+    "pypy3": "c",
+}
 
 
 @program(*INTERPRETERS)
@@ -569,8 +709,13 @@ def interpreter(sh: Shell, name, args, stdin):
             "--print",
         ):
             code = args[i + 1] if i + 1 < len(args) else Field()
-            sh.add("code", f"run {name} code given on the command line", None, False,
-                   code.sources | stdin.sources)  # fmt: skip
+            sh.add(
+                "code",
+                f"run {name} code given on the command line",
+                None,
+                False,
+                code.sources | stdin.sources,
+            )
             return Out(None, sources_of(args, stdin))
         if name.startswith(("python", "pypy")) and t == "-m" and i + 1 < len(args):
             return _python_module(sh, args[i + 1], args[i + 2 :], stdin)
@@ -583,8 +728,7 @@ def interpreter(sh: Shell, name, args, stdin):
             if t in ("run", "test", "install", "x") and name in ("bun", "deno"):
                 return package_manager(sh, name, args[i:], stdin)
             if NETWORK in args[i].sources:
-                sh.add("code", f"run code from the internet with {name}", None, False,
-                       args[i].sources)  # fmt: skip
+                sh.add("code", f"run code from the internet with {name}", None, False, args[i].sources)
                 return Out(None)
             saved = sh.saved(args[i])
             if saved is not None and NETWORK in saved.sources:
@@ -607,7 +751,17 @@ def _python_module(sh: Shell, module: Field, args, stdin):
         return package_manager(sh, m, args, stdin)
     if m in ("pytest", "unittest", "build", "mypy", "ruff", "black", "isort", "flake8", "coverage"):
         return project_tool(sh, m, args, stdin)
-    if m in ("json.tool", "tokenize", "ast", "dis", "calendar", "site", "platform"):
+    if m in (
+        "json.tool",
+        "tokenize",
+        "ast",
+        "dis",
+        "calendar",
+        "site",
+        "platform",
+        "py_compile",
+        "compileall",
+    ):
         return Out(None, stdin.sources)
     if m == "venv":
         for f in options(args).rest:
@@ -620,10 +774,46 @@ def _python_module(sh: Shell, module: Field, args, stdin):
     return Out(None)
 
 
-@program("pytest", "jest", "vitest", "mocha", "tsc", "eslint", "prettier", "ruff", "black", "isort",
-         "flake8", "mypy", "pyright", "pylint", "coverage", "tox", "nox", "cmake", "ctest", "ninja",
-         "gcc", "g++", "clang", "clang++", "cc", "rustc", "javac", "java", "vite", "webpack", "esbuild",
-         "biome", "rustfmt", "gofmt", "clang-format", "shellcheck", "hadolint", "pre-commit")  # fmt: skip
+@program(
+    "pytest",
+    "jest",
+    "vitest",
+    "mocha",
+    "tsc",
+    "eslint",
+    "prettier",
+    "ruff",
+    "black",
+    "isort",
+    "flake8",
+    "mypy",
+    "pyright",
+    "pylint",
+    "coverage",
+    "tox",
+    "nox",
+    "cmake",
+    "ctest",
+    "ninja",
+    "gcc",
+    "g++",
+    "clang",
+    "clang++",
+    "cc",
+    "rustc",
+    "javac",
+    "java",
+    "vite",
+    "webpack",
+    "esbuild",
+    "biome",
+    "rustfmt",
+    "gofmt",
+    "clang-format",
+    "shellcheck",
+    "hadolint",
+    "pre-commit",
+)
 def project_tool(sh: Shell, name, args, stdin):
     sh.add("code", f"run {name} on the project", Place(_here(sh)))
     o = options(args, "o", ("--output", "--out-dir", "--outDir", "--rootdir"))
@@ -637,21 +827,54 @@ def _here(sh: Shell) -> str | None:
     return sh.state.cwds[0] if sh.state.cwds and len(sh.state.cwds) == 1 else None
 
 
-@program("npm", "npx", "yarn", "pnpm", "pnpx", "pip", "pip3", "pipx", "uv", "uvx", "poetry", "cargo",
-         "go", "gem", "bundle", "brew", "apt", "apt-get", "dnf", "yum", "apk", "pacman", "composer",
-         "mvn", "gradle", "gradlew", "dotnet", "conda", "make", "gmake", "just", "rake", "swiftpm",
-         "rustup", "nvm", "corepack", "turbo", "nx", "bazel")  # fmt: skip
+@program(
+    "npm",
+    "npx",
+    "yarn",
+    "pnpm",
+    "pnpx",
+    "pip",
+    "pip3",
+    "pipx",
+    "uv",
+    "uvx",
+    "poetry",
+    "cargo",
+    "go",
+    "gem",
+    "bundle",
+    "brew",
+    "apt",
+    "apt-get",
+    "dnf",
+    "yum",
+    "apk",
+    "pacman",
+    "composer",
+    "mvn",
+    "gradle",
+    "gradlew",
+    "dotnet",
+    "conda",
+    "make",
+    "gmake",
+    "just",
+    "rake",
+    "swiftpm",
+    "rustup",
+    "nvm",
+    "corepack",
+    "turbo",
+    "nx",
+    "bazel",
+)
 def package_manager(sh: Shell, name, args, stdin):
-    o = options(
-        args, "C" if name in ("make", "gmake", "npm") else "", ("--prefix", "--manifest-path")
-    )
+    o = options(args, "C" if name in ("make", "gmake", "npm") else "", ("--prefix", "--manifest-path"))
     words = [f.loose for f in o.rest]
     verb = words[0] if words else ""
     named = [w for w in words[1:] if not w.startswith(".") and "=" not in w[:1]]
     if name in ("npx", "uvx", "pnpx"):
-        sh.add(
-            "code", f"download and run {verb or 'a package'}", None, False, frozenset({"a package"})
-        )
+        sh.add("code", f"download and run {verb or 'a package'}", None, False, frozenset({"a package"}))
     elif name == "uv" and verb in (
         "pip",
         "tool",
@@ -673,20 +896,37 @@ def package_manager(sh: Shell, name, args, stdin):
         "deploy" in words or "push" in words
     ):
         sh.add("send", f"{name} {' '.join(words[:2])}: publish or change something online")
-    elif verb in ("exec", "x", "dlx", "create", "init") and named and name in (
-        "npm", "yarn", "pnpm", "bun", "composer"):  # fmt: skip
+    elif (
+        verb in ("exec", "x", "dlx", "create", "init")
+        and named
+        and name in ("npm", "yarn", "pnpm", "bun", "composer")
+    ):
         sh.add("code", f"download and run {named[0]}", None, False, frozenset({"a package"}))
     elif (
         verb in ("install", "i", "add", "get", "require", "upgrade", "update")
-        and (
-            named or verb in ("upgrade",) or name in ("brew", "apt", "apt-get", "dnf", "yum", "apk")
-        )
+        and (named or verb in ("upgrade",) or name in ("brew", "apt", "apt-get", "dnf", "yum", "apk"))
         and not (name in ("pip", "pip3") and {"-r", "-e"} & o.flags and not named[1:])
     ):
-        sh.add("code", f"install {' '.join(named[:3]) or 'packages'} with {name}", None, False,
-               frozenset({"a package"}))  # fmt: skip
+        sh.add(
+            "code",
+            f"install {' '.join(named[:3]) or 'packages'} with {name}",
+            None,
+            False,
+            frozenset({"a package"}),
+        )
     elif verb in ("uninstall", "remove", "rm", "prune", "clean", "cache", "autoremove") and name in (
-        "brew", "apt", "apt-get", "dnf", "yum", "apk", "pacman", "pip", "pip3", "conda", "gem"):  # fmt: skip
+        "brew",
+        "apt",
+        "apt-get",
+        "dnf",
+        "yum",
+        "apk",
+        "pacman",
+        "pip",
+        "pip3",
+        "conda",
+        "gem",
+    ):
         sh.add("power", f"remove software with {name}")
     elif name in ("make", "gmake") and "-C" in o.values:
         for p in sh.places(o.values["-C"]):
@@ -704,28 +944,80 @@ def curl(sh: Shell, name, args, stdin):
     valued = "XHdFoAuebTxmTKrwEcC" if name == "curl" else "OPoUteQTB"
     # Only the last -d, -F or -T would be kept, so look at each one here.
     sending, sources, targets = False, frozenset(), []
-    long_valued = ("--data", "--data-raw", "--data-binary", "--data-urlencode", "--form", "--json",
-                   "--upload-file", "--output", "--header", "--request", "--user", "--url",
-                   "--post-file", "--post-data", "--body-file", "--body-data", "--output-document",
-                   "--config", "--max-time", "--connect-timeout", "--proxy", "--cacert", "--cert",
-                   "--key", "--retry", "--user-agent", "--cookie", "--cookie-jar",
-                   "--directory-prefix", "--write-out", "--tries", "--timeout")  # fmt: skip
+    long_valued = (
+        "--data",
+        "--data-raw",
+        "--data-binary",
+        "--data-urlencode",
+        "--form",
+        "--json",
+        "--upload-file",
+        "--output",
+        "--header",
+        "--request",
+        "--user",
+        "--url",
+        "--post-file",
+        "--post-data",
+        "--body-file",
+        "--body-data",
+        "--output-document",
+        "--config",
+        "--max-time",
+        "--connect-timeout",
+        "--proxy",
+        "--cacert",
+        "--cert",
+        "--key",
+        "--retry",
+        "--user-agent",
+        "--cookie",
+        "--cookie-jar",
+        "--directory-prefix",
+        "--write-out",
+        "--tries",
+        "--timeout",
+    )
     o = options(args, valued, long_valued)
-    data = {"-d", "-F", "-T", "--data", "--data-raw", "--data-binary", "--data-urlencode", "--form",
-            "--json", "--upload-file", "--post-file", "--post-data", "--body-file", "--body-data"}  # fmt: skip
+    data = {
+        "-d",
+        "-F",
+        "-T",
+        "--data",
+        "--data-raw",
+        "--data-binary",
+        "--data-urlencode",
+        "--form",
+        "--json",
+        "--upload-file",
+        "--post-file",
+        "--post-data",
+        "--body-file",
+        "--body-data",
+    }
     if name == "wget":
         data -= {"-d", "-F", "-T"}
     i = 0
     while i < len(args):
         t = args[i].loose
-        flag = next((d for d in data if t == d or t.startswith(d + "=")
-                     or (len(d) == 2 and re.match(rf"-[a-zA-Z]*{d[1]}", t) and t[:2] != "--")), None)  # fmt: skip
+        flag = next(
+            (
+                d
+                for d in data
+                if t == d
+                or t.startswith(d + "=")
+                or (len(d) == 2 and re.match(rf"-[a-zA-Z]*{d[1]}", t) and t[:2] != "--")
+            ),
+            None,
+        )
         if flag:
             sending = True
             at = t.find(flag[1]) + 1 if len(flag) == 2 else len(flag) + 1
-            value = _tail(args[i], at) if len(t) >= at + (len(flag) == 2) and (
-                "=" in t or len(flag) == 2) and len(t) > at else (
-                args[i + 1] if i + 1 < len(args) else Field())  # fmt: skip
+            value = (
+                _tail(args[i], at)
+                if len(t) >= at + (len(flag) == 2) and ("=" in t or len(flag) == 2) and len(t) > at
+                else (args[i + 1] if i + 1 < len(args) else Field())
+            )
             sources |= value.sources
             v = value.loose
             file = None
@@ -748,8 +1040,10 @@ def curl(sh: Shell, name, args, stdin):
         sh.add("unknown", "read curl's options from a file")
     for f in args:
         sources |= frozenset(s for s in f.sources if s != NETWORK)
-    where = next((f.loose for f in o.rest if re.match(r"https?://|[\w.-]+\.\w+", f.loose)),
-                 (o.values.get("--url") or (o.rest[0] if o.rest else known("?"))).loose)  # fmt: skip
+    where = next(
+        (f.loose for f in o.rest if re.match(r"https?://|[\w.-]+\.\w+", f.loose)),
+        (o.values.get("--url") or (o.rest[0] if o.rest else known("?"))).loose,
+    )
     if sending or method in ("POST", "PUT", "PATCH", "DELETE") or sources:
         sh.add("send", f"send data to {where}", None, False, sources)
     else:
@@ -763,9 +1057,7 @@ def curl(sh: Shell, name, args, stdin):
     ):
         base = where.split("?")[0].rstrip("/").rpartition("/")[2] or "index.html"
         folder = o.values.get("-P") or o.values.get("--directory-prefix")
-        targets.append(
-            Field((*(folder or ()), Piece("/" if folder else "", True), Piece(base, True)))
-        )
+        targets.append(Field((*(folder or ()), Piece("/" if folder else "", True), Piece(base, True))))
     for f in targets:
         if f.text != "/dev/null":
             sh.touch("write", f, False, got.sources)
@@ -797,8 +1089,13 @@ def netcat(sh: Shell, name, args, stdin):
     if {"-e", "-c", "--exec", "--sh-exec"} & options(args, "p").flags or any(
         re.search(r"(?i)\b(exec|system):", f.loose) for f in args
     ):
-        sh.add("code", f"let another computer control this one through {name}", None, False,
-               frozenset({NETWORK}))  # fmt: skip
+        sh.add(
+            "code",
+            f"let another computer control this one through {name}",
+            None,
+            False,
+            frozenset({NETWORK}),
+        )
     else:
         sh.add("send", f"open a connection with {name}", None, False, stdin.sources)
     return Out(None, frozenset({NETWORK}))
@@ -806,18 +1103,29 @@ def netcat(sh: Shell, name, args, stdin):
 
 @program("ssh", "scp", "sftp", "rsync", "mosh", "rclone")
 def ssh(sh: Shell, name, args, stdin):
-    o = options(args, "ipPFoJLRDlwbcemOQSW" if name != "rsync" else "eTfB",
-                ("--rsh", "--exclude", "--include", "--files-from"))  # fmt: skip
+    o = options(
+        args,
+        "ipPFoJLRDlwbcemOQSW" if name != "rsync" else "eTfB",
+        ("--rsh", "--exclude", "--include", "--files-from"),
+    )
     if any(re.search(r"(?i)proxycommand|localcommand", f.loose) for f in args) or (
-        name == "rsync" and {"-e", "--rsh"} & o.flags
-        and not re.match(r"ssh\b[^;|&`$]*$", (o.values.get("-e") or o.values.get("--rsh")
-                                              or known("ssh")).loose)):  # fmt: skip
+        name == "rsync"
+        and {"-e", "--rsh"} & o.flags
+        and not re.match(
+            r"ssh\b[^;|&`$]*$", (o.values.get("-e") or o.values.get("--rsh") or known("ssh")).loose
+        )
+    ):
         sh.add("code", f"make {name} run a command")
     if name in ("ssh", "mosh", "sftp"):
         if {"--version", "-V"} & o.flags and not o.rest:
             return Out(None)
-        sh.add("send", f"connect to {o.rest[0].loose if o.rest else 'another computer'}", None, False,
-               stdin.sources | sources_of(args))  # fmt: skip
+        sh.add(
+            "send",
+            f"connect to {o.rest[0].loose if o.rest else 'another computer'}",
+            None,
+            False,
+            stdin.sources | sources_of(args),
+        )
         return Out(None, frozenset({NETWORK}))
     far = [f for f in o.rest if re.match(r"[^/]+:|\w+://", f.loose)]
     near = [f for f in o.rest if f not in far]
@@ -856,8 +1164,9 @@ def git(sh: Shell, name, args, stdin):
             sh._moved_back = None
             i += 1
         elif t in ("-c", "--config-env") and i + 1 < len(args):
-            if not re.match(r"(user|color|core\.(quotepath|autocrlf)|advice|init|commit\.gpgsign)\b",
-                            args[i + 1].loose):  # fmt: skip
+            if not re.match(
+                r"(user|color|core\.(quotepath|autocrlf)|advice|init|commit\.gpgsign)\b", args[i + 1].loose
+            ):
                 sh.add("code", f"give git the setting {args[i + 1].loose}, which can run a command")
             i += 1
         elif t.startswith(("--exec-path=", "--git-dir=", "--work-tree=")):
@@ -925,9 +1234,14 @@ def _git(sh: Shell, verb: str, args: list[Field], stdin: Out) -> Out:
         for f in o.rest:
             if "--cached" not in o.flags:
                 sh.touch("delete", f, "-r" in o.flags)
-    elif verb == "config" and (len(words) > 1 or {"--unset", "--edit", "-e"} & o.flags):
-        risky = re.match(r"(alias\.|core\.(pager|editor|sshcommand|fsmonitor|hookspath)|.*\.(cmd|helper"
-                         r"|textconv|clean|smudge|driver)|pager\.|sequence\.editor)", words[0].lower())  # fmt: skip
+    elif verb == "config" and {"--edit", "-e"} & o.flags:
+        sh.add("unknown", "open git's settings in an editor")
+    elif verb == "config" and words and (len(words) > 1 or "--unset" in o.flags):
+        risky = re.match(
+            r"(alias\.|core\.(pager|editor|sshcommand|fsmonitor|hookspath)|.*\.(cmd|helper"
+            r"|textconv|clean|smudge|driver)|pager\.|sequence\.editor)",
+            words[0].lower(),
+        )
         if risky:
             sh.add("code", f"change the git setting {words[0]}, which can run a command")
         elif {"--global", "--system"} & o.flags:
@@ -982,8 +1296,13 @@ def gh(sh: Shell, name, args, stdin):
     elif words[:1] == ["search"] or (len(words) > 1 and words[1] in reading):
         sh.add("fetch", f"{name} {' '.join(words[:2])}")
     else:
-        sh.add("send", f"change something online with {name} {' '.join(words[:2])}", None, False,
-               sources_of(args, stdin))  # fmt: skip
+        sh.add(
+            "send",
+            f"change something online with {name} {' '.join(words[:2])}",
+            None,
+            False,
+            sources_of(args, stdin),
+        )
     return Out(None, frozenset({NETWORK}))
 
 
@@ -998,23 +1317,75 @@ def kill(sh: Shell, name, args, stdin):
     return Out("")
 
 
-@program("shutdown", "reboot", "halt", "poweroff", "mkfs", "mkfs.ext4", "mkfs.xfs", "fdisk", "parted",
-         "wipefs", "diskutil", "newfs_apfs", "csrutil", "spctl", "nvram", "bless", "swapoff",
-         "iptables", "ufw", "pfctl", "visudo", "useradd", "usermod", "userdel", "passwd", "dscl",
-         "launchctl", "systemctl", "service", "crontab", "at", "batch", "defaults", "security",
-         "tccutil", "networksetup", "mount", "umount", "insmod", "modprobe", "chroot", "setcap")  # fmt: skip
+@program(
+    "shutdown",
+    "reboot",
+    "halt",
+    "poweroff",
+    "mkfs",
+    "mkfs.ext4",
+    "mkfs.xfs",
+    "fdisk",
+    "parted",
+    "wipefs",
+    "diskutil",
+    "newfs_apfs",
+    "csrutil",
+    "spctl",
+    "nvram",
+    "bless",
+    "swapoff",
+    "iptables",
+    "ufw",
+    "pfctl",
+    "visudo",
+    "useradd",
+    "usermod",
+    "userdel",
+    "passwd",
+    "dscl",
+    "launchctl",
+    "systemctl",
+    "service",
+    "crontab",
+    "at",
+    "batch",
+    "defaults",
+    "security",
+    "tccutil",
+    "networksetup",
+    "mount",
+    "umount",
+    "insmod",
+    "modprobe",
+    "chroot",
+    "setcap",
+)
 def system(sh: Shell, name, args, stdin):
     words = [f.loose for f in args]
     looking = {
-        "diskutil": {"list", "info"}, "systemctl": {"status", "list-units", "is-active", "show", "cat"},
-        "launchctl": {"list", "print"}, "crontab": {"-l"}, "defaults": {"read"}, "service": {"status"},
-        "csrutil": {"status"}, "spctl": {"--status"}, "ufw": {"status"}, "networksetup": set(),
-    }.get(name)  # fmt: skip
+        "diskutil": {"list", "info"},
+        "systemctl": {"status", "list-units", "is-active", "show", "cat"},
+        "launchctl": {"list", "print"},
+        "crontab": {"-l"},
+        "defaults": {"read"},
+        "service": {"status"},
+        "csrutil": {"status"},
+        "spctl": {"--status"},
+        "ufw": {"status"},
+        "networksetup": set(),
+    }.get(name)
     if (looking and set(words) & looking) or (name == "mount" and not words):
         return Out(None)
-    destroys = name.startswith("mkfs") or name in ("fdisk", "parted", "wipefs", "newfs_apfs") or (
-        name == "diskutil" and words[:1] and words[0].lower().startswith(("erase", "partition", "zero",
-                                                                         "secure", "apfs")))  # fmt: skip
+    destroys = (
+        name.startswith("mkfs")
+        or name in ("fdisk", "parted", "wipefs", "newfs_apfs")
+        or (
+            name == "diskutil"
+            and words[:1]
+            and words[0].lower().startswith(("erase", "partition", "zero", "secure", "apfs"))
+        )
+    )
     if name == "security" and any(w.startswith(("find-", "dump-", "export")) for w in words):
         sh.add("read", "read passwords from the keychain")
         return Out(None, frozenset({"a secret: the keychain"}))
@@ -1027,15 +1398,62 @@ def system(sh: Shell, name, args, stdin):
     return Out(None)
 
 
-@program("docker", "podman", "docker-compose", "kubectl", "helm", "terraform", "tofu", "aws", "gcloud",
-         "az", "heroku", "vercel", "netlify", "fly", "flyctl", "firebase", "supabase", "wrangler",
-         "ansible", "ansible-playbook", "pulumi")  # fmt: skip
+@program(
+    "docker",
+    "podman",
+    "docker-compose",
+    "kubectl",
+    "helm",
+    "terraform",
+    "tofu",
+    "aws",
+    "gcloud",
+    "az",
+    "heroku",
+    "vercel",
+    "netlify",
+    "fly",
+    "flyctl",
+    "firebase",
+    "supabase",
+    "wrangler",
+    "ansible",
+    "ansible-playbook",
+    "pulumi",
+)
 def cloud(sh: Shell, name, args, stdin):
     o = options(args, "fnv" if name in ("docker", "podman", "kubectl") else "")
     words = [f.loose for f in o.rest]
-    reading = {"ps", "images", "logs", "inspect", "version", "info", "get", "describe", "top", "stats",
-               "plan", "validate", "fmt", "show", "output", "list", "ls", "diff", "status", "whoami",
-               "template", "lint", "config", "search", "history", "events", "port", "explain"}  # fmt: skip
+    reading = {
+        "ps",
+        "images",
+        "logs",
+        "inspect",
+        "version",
+        "info",
+        "get",
+        "describe",
+        "top",
+        "stats",
+        "plan",
+        "validate",
+        "fmt",
+        "show",
+        "output",
+        "list",
+        "ls",
+        "diff",
+        "status",
+        "whoami",
+        "template",
+        "lint",
+        "config",
+        "search",
+        "history",
+        "events",
+        "port",
+        "explain",
+    }
     if name in ("aws", "gcloud", "az"):
         verbs = [w for w in words if re.match(r"(describe|list|get|ls|show|head|help|whoami)", w)]
         if verbs and "get-secret-value" not in words:
@@ -1053,16 +1471,20 @@ def cloud(sh: Shell, name, args, stdin):
         return Out(None)
     if name in ("docker", "podman", "docker-compose"):
         mounts = " ".join(f.loose for f in args)
-        if "run" in words and re.search(r"--privileged|(-v|--volume)[= ]?/:|/var/run/docker\.sock"
-                                        r"|source=/,", mounts):  # fmt: skip
+        if "run" in words and re.search(
+            r"--privileged|(-v|--volume)[= ]?/:|/var/run/docker\.sock"
+            r"|source=/,",
+            mounts,
+        ):
             sh.add("power", "give a container control of this computer", None, True)
         elif set(words[:2]) & {"rm", "rmi", "prune", "down", "kill", "stop"}:
             sh.add("discard", f"remove containers or images with {name}")
         elif words[0] in ("push", "login"):
             sh.add("send", f"{name} {words[0]}")
         else:
-            sh.add("code", f"run something in a container with {name}", None, False,
-                   frozenset({"a container"}))  # fmt: skip
+            sh.add(
+                "code", f"run something in a container with {name}", None, False, frozenset({"a container"})
+            )
         return Out(None)
     sh.add("send", f"change something online with {name} {' '.join(words[:2])}")
     return Out(None)
@@ -1071,21 +1493,32 @@ def cloud(sh: Shell, name, args, stdin):
 @program("psql", "mysql", "sqlite3", "mongosh", "mongo", "redis-cli", "duckdb")
 def database(sh: Shell, name, args, stdin):
     text = " ".join(f.loose for f in args) + " " + (stdin.text or "")
-    if stdin.text is None and not any(
-        c in " ".join(f.loose for f in args) for c in (" ", "-c", "-e")
-    ):
+    if stdin.text is None and not any(c in " ".join(f.loose for f in args) for c in (" ", "-c", "-e")):
         sh.add("unknown", f"run database commands with {name} that are not shown here")
-    if re.search(
-        r"(?i)\b(drop|truncate|delete|flushall|flushdb|alter|update|dropDatabase)\b", text
-    ):
+    if re.search(r"(?i)\b(drop|truncate|delete|flushall|flushdb|alter|update|dropDatabase)\b", text):
         sh.add("discard", "change or delete data in a database")
     elif re.search(r"\.(shell|system)\b|\\!|\bcopy\b.*\bprogram\b", text, re.I):
         sh.add("code", f"make {name} run a command")
     return Out(None)
 
 
-@program("open", "xdg-open", "code", "vim", "vi", "nano", "emacs", "pbcopy", "pbpaste", "say",
-         "screencapture", "tmux", "screen", "trap", "alias")  # fmt: skip
+@program(
+    "open",
+    "xdg-open",
+    "code",
+    "vim",
+    "vi",
+    "nano",
+    "emacs",
+    "pbcopy",
+    "pbpaste",
+    "say",
+    "screencapture",
+    "tmux",
+    "screen",
+    "trap",
+    "alias",
+)
 def desktop(sh: Shell, name, args, stdin):
     if name in ("trap", "alias"):
         for f in args[:1] if name == "trap" else args:
@@ -1097,6 +1530,5 @@ def desktop(sh: Shell, name, args, stdin):
         return Out("")
     if name == "pbcopy":
         return Out("")
-    sh.add("unknown", f"use {name}, which opens something outside the terminal", None, False,
-           stdin.sources)  # fmt: skip
+    sh.add("unknown", f"use {name}, which opens something outside the terminal", None, False, stdin.sources)
     return Out(None)

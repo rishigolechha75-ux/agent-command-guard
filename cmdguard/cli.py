@@ -18,26 +18,32 @@ from .policy import ALLOW, ASK, DENY, RANK, Decision, Policy
 COLOUR = {ALLOW: "32", ASK: "33", DENY: "31"}
 
 
+def printable(text: str) -> str:
+    """A command must not be able to send control codes to the terminal."""
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
 def show(d: Decision) -> str:
     word = d.verdict.upper()
     if sys.stdout.isatty():
         word = f"\x1b[1;{COLOUR[d.verdict]}m{word}\x1b[0m"
     lines = [word]
     for r in sorted(d.reasons, key=lambda r: -RANK[r.verdict]):
-        lines.append(f"  {r.verdict}: {r.text}")
+        lines.append(printable(f"  {r.verdict}: {r.text}"))
     if d.effects:
         lines.append("  what it does:")
-        lines += [f"    {e.what}" for e in d.effects]
-    return "".join(
-        c if c.isprintable() or c in "\n\x1b" else repr(c)[1:-1] for c in "\n".join(lines)
-    )
+        lines += [printable(f"    {e.what}") for e in d.effects]
+    return "\n".join(lines)
 
 
-def hook(text: str) -> tuple[str, int]:
-    """Answer one request from an agent.
+def hook(text: str, approve: bool = False) -> str:
+    """Answer one request from an agent, or say nothing if the command is fine.
 
     The request is JSON with the command in tool_input.command, and optionally
     the folder in cwd. Anything that goes wrong is answered with "ask".
+
+    Agents take "allow" to mean that they need not ask their user. That is only
+    said with ``approve``; otherwise the agent's own rules still apply.
     """
     try:
         request = json.loads(text)
@@ -55,31 +61,45 @@ def hook(text: str) -> tuple[str, int]:
             reason = d.message
         except Exception as e:  # noqa: BLE001 - a bug here must not let a command through
             d, reason = Decision(ASK, []), f"cmdguard failed: {type(e).__name__}"
-    answer = {"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecision": d.verdict,
+    if d.verdict == ALLOW and not approve:
+        return ""
+    answer = {
+        "hookEventName": "PreToolUse",
+        "permissionDecision": d.verdict,
         "permissionDecisionReason": reason or "it stays inside the project",
-    }}  # fmt: skip
-    return json.dumps(answer), 0
+    }
+    return json.dumps({"hookSpecificOutput": answer})
 
 
 def main(argv: list[str] | None = None) -> int:
-    a = argparse.ArgumentParser(prog="cmdguard", description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
+    a = argparse.ArgumentParser(
+        prog="cmdguard", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = a.add_subparsers(dest="action", required=True)
     c = sub.add_parser("check", help="explain a command without running it")
     c.add_argument("text", metavar="command")
     c.add_argument("--project", default=os.getcwd(), help="the folder it may change")
     c.add_argument("--json", action="store_true")
-    sub.add_parser("hook", help="answer an agent's request on standard input")
+    h = sub.add_parser("hook", help="answer an agent's request on standard input")
+    h.add_argument("--approve", action="store_true", help="also say yes, so the agent does not ask you")
     args = a.parse_args(argv)
     if args.action == "hook":
-        text, code = hook(sys.stdin.read())
-        print(text)
-        return code
+        answer = hook(sys.stdin.read(), args.approve)
+        if answer:
+            print(answer)
+        return 0
     d = Policy(os.path.abspath(args.project)).decide(args.text)
     if args.json:
-        print(json.dumps({"verdict": d.verdict, "reasons": [vars(r) for r in d.reasons],
-                          "effects": [{"kind": e.kind, "what": e.what} for e in d.effects]}, indent=2))  # fmt: skip
+        print(
+            json.dumps(
+                {
+                    "verdict": d.verdict,
+                    "reasons": [vars(r) for r in d.reasons],
+                    "effects": [{"kind": e.kind, "what": e.what} for e in d.effects],
+                },
+                indent=2,
+            )
+        )
     else:
         print(show(d))
     return RANK[d.verdict]

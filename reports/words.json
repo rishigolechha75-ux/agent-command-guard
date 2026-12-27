@@ -1,0 +1,9 @@
+{
+  "scripts": 40000,
+  "same_arguments": 34684,
+  "different": 0,
+  "marked_as_not_known": 1491,
+  "refused": 0,
+  "error_in_bash": 3825,
+  "bash": "3.2.57(1)-release"
+}

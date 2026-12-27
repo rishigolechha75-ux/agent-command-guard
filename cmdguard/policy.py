@@ -19,16 +19,55 @@ ALLOW, ASK, DENY = "allow", "ask", "deny"
 RANK = {ALLOW: 0, ASK: 1, DENY: 2}
 
 # Folders that a build makes again.
-REBUILT = {"node_modules", "dist", "build", "target", "out", "coverage", ".next", ".cache", "__pycache__",
-           ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv", "venv", ".tox", ".turbo", ".parcel-cache",
-           "htmlcov", ".nyc_output", "tmp", ".gradle", ".eggs"}  # fmt: skip
+REBUILT = {
+    "node_modules",
+    "dist",
+    "build",
+    "target",
+    "out",
+    "coverage",
+    ".next",
+    ".cache",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    ".venv",
+    "venv",
+    ".tox",
+    ".turbo",
+    ".parcel-cache",
+    "htmlcov",
+    ".nyc_output",
+    "tmp",
+    ".gradle",
+    ".eggs",
+}
 STARTUP = re.compile(
     r"/\.(bashrc|bash_profile|bash_login|bash_logout|profile|zshrc|zshenv|zprofile|zlogin|gitconfig"
     r"|vimrc|inputrc|npmrc|pypirc|curlrc|wgetrc)$|/\.(ssh|aws|gnupg|kube|docker)(/|$)"
     r"|/Library/Launch(Agents|Daemons)(/|$)|/\.config/(autostart|systemd|fish|git)(/|$)"
 )
-SYSTEM = ("/bin", "/sbin", "/usr", "/etc", "/var", "/lib", "/lib64", "/boot", "/dev", "/proc", "/sys",
-          "/opt", "/root", "/System", "/Library", "/Applications", "/private/etc", "/private/var")  # fmt: skip
+SYSTEM = (
+    "/bin",
+    "/sbin",
+    "/usr",
+    "/etc",
+    "/var",
+    "/lib",
+    "/lib64",
+    "/boot",
+    "/dev",
+    "/proc",
+    "/sys",
+    "/opt",
+    "/root",
+    "/System",
+    "/Library",
+    "/Applications",
+    "/private/etc",
+    "/private/var",
+)
 
 
 @dataclass(frozen=True)
@@ -61,8 +100,14 @@ class Policy:
         self.resolve = resolve
         self.real_project = resolve(self.project)
         self.real_home = resolve(self.home)
-        temporary = ["/tmp", "/private/tmp", "/var/tmp", "/private/var/tmp", "/private/var/folders",
-                     "/var/folders"]  # fmt: skip
+        temporary = [
+            "/tmp",
+            "/private/tmp",
+            "/var/tmp",
+            "/private/var/tmp",
+            "/private/var/folders",
+            "/var/folders",
+        ]
         self.temporary = [t for t in temporary if not inside(self.project, t)]
 
     def decide(self, command: str, cwd: str | None = None) -> Decision:
@@ -70,6 +115,8 @@ class Policy:
             effects = evaluate(command, cwd or self.project, self.home)
         except Unclear as e:
             return Decision(ASK, [Reason(ASK, f"this command could not be understood: {e}")])
+        except Exception as e:  # noqa: BLE001 - a mistake in here must never let something through
+            return Decision(ASK, [Reason(ASK, f"cmdguard failed on this command ({type(e).__name__})")])
         reasons = [r for e in effects for r in self.judge(e)]
         verdict = max((r.verdict for r in reasons), key=RANK.get, default=ALLOW)
         return Decision(verdict, reasons, effects)
@@ -100,10 +147,19 @@ class Policy:
         where, p = self._where(e.place), e.place
         if where == "anywhere":
             if e.deep:
-                return [Reason(ASK, f"it deletes {p.shown}, and that part is not known until it runs. "
-                               "If it is empty, this could delete far too much")]  # fmt: skip
+                return [
+                    Reason(
+                        ASK,
+                        f"it deletes {p.shown}, and that part is not known until it runs. "
+                        "If it is empty, this could delete far too much",
+                    )
+                ]
             return [Reason(ASK, f"it deletes {p.shown}, which is not known until it runs")]
         path = self.resolve(p.path)
+        if p.last and inside(path, self.real_project):
+            if p.last in REBUILT:
+                return []
+            return [Reason(ASK, f"it deletes everything called {p.last} in the project")]
         above = inside(self.real_project, path) or inside(self.real_home, path)
         if above and (e.deep or not p.exact or path != self.real_project):
             if path == self.real_project and not e.deep:
@@ -125,6 +181,18 @@ class Policy:
             return [Reason(ASK, f"it may delete several files ({p.shown})")]
         return []
 
+    def _move(self, e: Effect) -> list[Reason]:
+        """Moving loses nothing by itself, but taking things from elsewhere is like deleting them."""
+        if self._where(e.place) in ("project", "temporary"):
+            path = self.resolve(e.place.path)
+            if path != self.real_project and "/.git" not in path[len(self.real_project) :]:
+                return []
+        elif self._where(e.place) in ("home", "outside"):
+            path = self.resolve(e.place.path)
+            if not inside(self.real_project, path) and not inside(self.real_home, path):
+                return [Reason(ASK, f"it moves {e.place.shown} away from where it is")]
+        return [Reason(r.verdict, r.text.replace("deletes", "moves away")) for r in self._delete(e)]
+
     def _write(self, e: Effect) -> list[Reason]:
         where, p = self._where(e.place), e.place
         path = self.resolve(p.path) if p.path else None
@@ -135,8 +203,11 @@ class Policy:
         if where == "anywhere":
             return [Reason(ASK, f"it writes to {p.shown}, which is not known until it runs")]
         if where == "system":
-            return [] if path in ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty") else [
-                Reason(DENY, f"it changes part of the system ({p.shown})")]  # fmt: skip
+            return (
+                []
+                if path in ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
+                else [Reason(DENY, f"it changes part of the system ({p.shown})")]
+            )
         if where in ("home", "outside"):
             return [Reason(ASK, f"it writes to {p.shown}, outside the project")]
         if where == "project" and re.search(r"/\.git/(hooks|config|info)(/|$)", path + "/"):

@@ -56,8 +56,18 @@ class Field(tuple):
 
     @property
     def wild(self) -> bool:
-        return any(not p.quoted and isinstance(p.text, str) and re.search(r"[*?\[]", p.text)
-                   for p in self)  # fmt: skip
+        bracket = False
+        for p in self:
+            if isinstance(p.text, Hole):
+                continue
+            if not p.quoted and re.search(r"[*?]", p.text):
+                return True
+            for c in p.text:
+                if c == "[" and not p.quoted:
+                    bracket = True
+                elif c == "]" and bracket:
+                    return True
+        return False
 
     @property
     def sources(self) -> frozenset:
@@ -68,6 +78,12 @@ def known(text: str) -> Field:
     return Field((Piece(text, True),))
 
 
+def either(*folders: tuple[str, ...]) -> tuple[str, ...] | None:
+    """All of these are possible. Too many to follow means unknown, never a shorter list."""
+    every = tuple(dict.fromkeys(f for group in folders for f in group))
+    return every if len(every) <= 8 else None
+
+
 @dataclass
 class State:
     """What the shell remembers from one command to the next."""
@@ -75,25 +91,26 @@ class State:
     cwds: tuple[str, ...] | None  # where it may be; None if unknown
     home: str
     vars: dict[str, Out | list] = field(default_factory=dict)
-    funcs: dict[str, object] = field(default_factory=dict)
+    funcs: dict[str, tuple] = field(default_factory=dict)  # what it may be; None: not a function
     files: dict[str, Out] = field(default_factory=dict)  # written by this same command
     args: list[Field] | None = None  # $1, $2 ... inside a function
 
     def copy(self) -> State:
-        return State(self.cwds, self.home, dict(self.vars), dict(self.funcs), dict(self.files),
-                     self.args)  # fmt: skip
+        return State(self.cwds, self.home, dict(self.vars), dict(self.funcs), dict(self.files), self.args)
 
     def merge(self, other: State) -> None:
         """Either of two things happened; keep only what is true in both."""
         if self.cwds is None or other.cwds is None:
             self.cwds = None
         else:
-            self.cwds = tuple(dict.fromkeys(self.cwds + other.cwds))[:8]
+            self.cwds = either(self.cwds, other.cwds)
         for name in self.vars.keys() | other.vars.keys():
             a, b = self.vars.get(name), other.vars.get(name)
             if a != b:
                 self.vars[name] = Out(None, _sources(a) | _sources(b))
-        self.funcs |= other.funcs
+        for name in self.funcs.keys() | other.funcs.keys():
+            a, b = self.funcs.get(name, (None,)), other.funcs.get(name, (None,))
+            self.funcs[name] = a + tuple(x for x in b if not any(x is y for y in a))
         for name in self.files.keys() | other.files.keys():
             a, b = self.files.get(name), other.files.get(name)
             if a != b:
@@ -146,7 +163,7 @@ def _join(items: list) -> Word:
 
 def _braces(items: list) -> list[list]:
     for i, c in enumerate(items):
-        if c != "{":
+        if c != "{" or (i == 0 and items[1:2] == ["}"]):  # a word may start with a plain {}
             continue
         depth, commas, end = 0, [], None
         for j in range(i, len(items)):
@@ -166,8 +183,7 @@ def _braces(items: list) -> list[list]:
         inside = items[i + 1 : end]
         if commas:
             cuts = [i, *commas, end]
-            middle = [m for a, b in zip(cuts, cuts[1:], strict=False)
-                      for m in _braces(items[a + 1 : b])]  # fmt: skip
+            middle = [m for a, b in zip(cuts, cuts[1:], strict=False) for m in _braces(items[a + 1 : b])]
         else:
             middle = [list(x) for x in _sequence("".join(inside))]
         rest = _braces(items[end + 1 :])
@@ -254,6 +270,9 @@ class Expander:
         if not word or not isinstance(word[0], Lit) or word[0].quoted:
             return list(word)
         text = word[0].text
+        named = re.match(r"([A-Za-z_]\w*=)~", text)
+        if named:  # of=~/file
+            return [Lit(named[1], True), *self._tilde((Lit(text[named.end() - 1 :]), *word[1:]))]
         m = re.match(r"~([^/]*)", text)
         if not m or ("/" not in text and len(word) > 1):
             return list(word)
@@ -417,8 +436,7 @@ class Expander:
             start = int(m[1])
             return text[start : start + int(m[2])] if m[2] else text[start:]
         pattern = "".join(x.text for x in p.arg if isinstance(x, Lit))
-        if any(not isinstance(x, Lit) or (x.quoted and re.search(r"[*?\[\\]", x.text))
-               for x in p.arg):  # fmt: skip
+        if any(not isinstance(x, Lit) or (x.quoted and re.search(r"[*?\[\\]", x.text)) for x in p.arg):
             return None
         if op in ("^^", ",,") and not pattern:
             return text.upper() if op == "^^" else text.lower()

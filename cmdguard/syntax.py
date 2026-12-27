@@ -98,8 +98,28 @@ class Compound:
 
 
 META = set(" \t\n;&|<>()")
-RESERVED = {"if", "then", "elif", "else", "fi", "do", "done", "case", "esac", "while", "until",
-            "for", "function", "select", "{", "}", "!", "[[", "time", "coproc"}  # fmt: skip
+RESERVED = {
+    "if",
+    "then",
+    "elif",
+    "else",
+    "fi",
+    "do",
+    "done",
+    "case",
+    "esac",
+    "while",
+    "until",
+    "for",
+    "function",
+    "select",
+    "{",
+    "}",
+    "!",
+    "[[",
+    "time",
+    "coproc",
+}
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 MAX_DEPTH = 40
 
@@ -321,17 +341,32 @@ class Parser:
             return None
         text = self.s[start : j - 2]
         self.i = j
-        inside = tuple(
-            p for p in self._inner(text)._quoted_until(None) if not isinstance(p, Lit)
-        ) if "$" in text or "`" in text else ()  # fmt: skip
+        inside = (
+            tuple(p for p in self._inner(text)._quoted_until(None) if not isinstance(p, Lit))
+            if "$" in text or "`" in text
+            else ()
+        )
         return Arith(text, quoted, inside)
 
     def _ansi(self) -> Lit:
         """$'...' with C escapes: a favourite for hiding what is written."""
         self.i += 2
         out = []
-        simple = {"n": "\n", "t": "\t", "r": "\r", "a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b",
-                  "f": "\f", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}  # fmt: skip
+        simple = {
+            "n": "\n",
+            "t": "\t",
+            "r": "\r",
+            "a": "\a",
+            "b": "\b",
+            "e": "\x1b",
+            "E": "\x1b",
+            "f": "\f",
+            "v": "\v",
+            "\\": "\\",
+            "'": "'",
+            '"': '"',
+            "?": "?",
+        }
         while True:
             c = self.peek()
             if not c:
@@ -342,8 +377,10 @@ class Parser:
             if c != "\\":
                 out.append(c)
                 continue
-            m = re.compile(r"x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})"
-                           r"|([0-7]{1,3})").match(self.s, self.i)  # fmt: skip
+            m = re.compile(
+                r"x([0-9a-fA-F]{1,2})|u([0-9a-fA-F]{1,4})|U([0-9a-fA-F]{1,8})"
+                r"|([0-7]{1,3})"
+            ).match(self.s, self.i)
             if m:
                 self.i = m.end()
                 n = int(m[4], 8) & 255 if m[4] else int(m[1] or m[2] or m[3], 16)

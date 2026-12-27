@@ -14,7 +14,7 @@ import posixpath
 import re
 from dataclasses import dataclass, field
 
-from .expand import Below, Expander, Field, Hole, Out, Piece, State
+from .expand import Below, Expander, Field, Hole, Out, Piece, State, either, known
 from .syntax import Compound, Pipeline, Redirect, Seq, Simple, Sub, Unclear, parse
 
 NETWORK = "the internet"
@@ -29,11 +29,12 @@ class Place:
     path: str | None  # None if it could be anywhere
     exact: bool = True  # False: something below ``path``
     shown: str = ""
+    last: str | None = None  # the last part of the name, if that much is known
 
 
 @dataclass(frozen=True)
 class Effect:
-    kind: str  # read, write, delete, send, fetch, code, power, discard, unknown
+    kind: str  # read, write, delete, move, send, fetch, code, power, discard, unknown
     what: str
     place: Place | None = None
     deep: bool = False  # a whole folder
@@ -107,8 +108,9 @@ class Shell:
 
     # -- helpers used by the command models --
 
-    def add(self, kind: str, what: str, place: Place | None = None, deep=False,
-            sources=frozenset()) -> None:  # fmt: skip
+    def add(
+        self, kind: str, what: str, place: Place | None = None, deep=False, sources=frozenset()
+    ) -> None:
         e = Effect(kind, what, place, deep, frozenset(sources), self.now)
         if e not in self.effects:
             self.effects.append(e)
@@ -133,14 +135,18 @@ class Shell:
                     return [Place(None, False, shown)]
                 break
             sure += p.text
+        last = re.search(r"…/([^/…]+)/?$", shown)
+        last = last[1] if last and not exact else None
         if not exact and not sure.endswith("/"):
             sure = sure.rpartition("/")[0] + "/" if "/" in sure else ""
         if sure.startswith("/"):
-            return [Place(posixpath.normpath("/" + sure.lstrip("/")), exact, shown)]
+            return [Place(posixpath.normpath("/" + sure.lstrip("/")), exact, shown, last)]
         if self.state.cwds is None:
             return [Place(None, False, shown)]
-        return [Place(posixpath.normpath(posixpath.join(c, sure or ".")), exact, shown)
-                for c in self.state.cwds]  # fmt: skip
+        return [
+            Place(posixpath.normpath(posixpath.join(c, sure or ".")), exact, shown, last)
+            for c in self.state.cwds
+        ]
 
     def touch(self, kind: str, f: Field, deep=False, sources=frozenset()) -> None:
         for p in self.places(f):
@@ -176,17 +182,17 @@ class Shell:
                 skipped = None
             if op in ("&&", "||"):
                 before = self.state.copy()
-                if op == "||" and self._moved_back is not None:
-                    self.state.cwds = self._moved_back  # the cd before it did not work
-                    before = self.state.copy()
+                if self._moved_back is not None:
+                    # a && b leaves b out if a failed; a || b runs b only then.
+                    failed = before if op == "&&" else self.state
+                    failed.cwds = self._moved_back
                 if skipped is None:
                     skipped = before
                 else:
                     skipped.merge(before)
             elif self._moved_back is not None and self.state.cwds is not None:
                 # "cd x; rm -rf *": if cd fails, rm still runs, in the old folder.
-                both = tuple(dict.fromkeys(self.state.cwds + self._moved_back))
-                self.state.cwds = both[:8]
+                self.state.cwds = either(self.state.cwds, self._moved_back)
             self._moved_back = None
             out = self.pipeline(pipe, stdin)
             texts.append(out.text)
@@ -218,7 +224,7 @@ class Shell:
         if isinstance(c, Simple):
             return self.simple(c, stdin)
         if c.kind == "function":
-            self.state.funcs[c.name] = c.parts[0]
+            self.state.funcs[c.name] = (c.parts[0],)
             return Out("")
         self.now = c.text
         stdin, goes_to = self.redirects(c.redirects, stdin)
@@ -244,7 +250,10 @@ class Shell:
             for test, body in c.parts:
                 self.seq(test, stdin)
                 after = self.state.copy()
+                if self._moved_back is not None and after.cwds is not None:
+                    after.cwds = either(self._moved_back, after.cwds)
                 sources |= self.seq(body, stdin).sources
+                self._moved_back = None
                 ends.append(self.state)
                 self.state = after
             if c.otherwise:
@@ -273,7 +282,7 @@ class Shell:
                         self.state.vars[c.name] = Below(f)
                     sources |= self.seq(c.parts[0], stdin).sources
                 return Out(None, sources)
-            turns = over[:60]
+            turns = over if len(over) <= 60 else [Field((Piece(Hole()),))]
         else:
             turns = [Field((Piece(Hole()),))]
             if c.words:
@@ -378,8 +387,7 @@ class Shell:
         self.now = c.text
         out = self.start(fields, stdin) if fields else Out("")
         if fields:
-            self.state.vars = {**self.state.vars, **{n: keep[n] for n, _, _ in c.assigns
-                                                     if n in keep}}  # fmt: skip
+            self.state.vars = {**self.state.vars, **{n: keep[n] for n, _, _ in c.assigns if n in keep}}
             for n, _, _ in c.assigns:
                 if n not in keep:
                     self.state.vars.pop(n, None)
@@ -387,27 +395,46 @@ class Shell:
 
     def start(self, fields: list[Field], stdin: Out) -> Out:
         """Run one command, given its arguments."""
-        from .programs import PROGRAMS
-
         name = fields[0].text
         if name is None:
-            self.add("unknown", f"run {fields[0].loose}, whose name is not known until it runs",
-                     None, False, fields[0].sources)  # fmt: skip
+            self.add(
+                "unknown",
+                f"run {fields[0].loose}, whose name is not known until it runs",
+                None,
+                False,
+                fields[0].sources,
+            )
             return Out(None)
         if name in self.state.funcs:
             return self.function(name, fields[1:], stdin)
+        return self.program(name, fields[1:], stdin)
+
+    def program(self, name: str, args: list[Field], stdin: Out) -> Out:
+        from .programs import PROGRAMS
+
         base = name
         if "/" in name:
             folder, _, base = name.rpartition("/")
-            if folder not in ("/bin", "/usr/bin", "/usr/local/bin", "/sbin", "/usr/sbin",
-                              "/opt/homebrew/bin"):  # fmt: skip
-                return self.script_file(fields[0], fields[1:])
+            if folder not in (
+                "/bin",
+                "/usr/bin",
+                "/usr/local/bin",
+                "/sbin",
+                "/usr/sbin",
+                "/opt/homebrew/bin",
+            ):
+                return self.script_file(known(name), args)
         model = PROGRAMS.get(base)
         if model is None:
-            self.add("unknown", f"run {base}, a program this tool does not know", None, False,
-                     stdin.sources | frozenset().union(*(f.sources for f in fields)))  # fmt: skip
+            self.add(
+                "unknown",
+                f"run {base}, a program this tool does not know",
+                None,
+                False,
+                stdin.sources | frozenset().union(*(f.sources for f in args)),
+            )
             return Out(None)
-        return model(self, base, fields[1:], stdin) or Out(None)
+        return model(self, base, args, stdin) or Out(None)
 
     def script_file(self, f: Field, args: list[Field]) -> Out:
         """Run a file. If this script wrote it, its contents may be known."""
@@ -417,8 +444,7 @@ class Shell:
                 self.add("code", f"run the file {p.shown}", p)
             return Out(None)
         if NETWORK in saved.sources:
-            self.add("code", f"run {f.loose}, which came from the internet", None, False,
-                     saved.sources)  # fmt: skip
+            self.add("code", f"run {f.loose}, which came from the internet", None, False, saved.sources)
         elif saved.text is None:
             self.add("code", f"run {f.loose}, with contents that are not known")
         else:
@@ -434,8 +460,9 @@ class Shell:
         if NETWORK in code.sources:
             self.add("code", f"run code from the internet with {what}", None, False, code.sources)
         elif code.text is None:
-            self.add("code", f"run code with {what} that is not known until it runs", None, False,
-                     code.sources)  # fmt: skip
+            self.add(
+                "code", f"run code with {what} that is not known until it runs", None, False, code.sources
+            )
         else:
             return self.nested(code.text, self.now)
         return Out(None)
@@ -448,15 +475,35 @@ class Shell:
             raise Unclear("nested too deeply")
         self.calls.append(name)
         keep, self.state.args = self.state.args, args
-        out = self.command(self.state.funcs[name], stdin)
+        start, bodies, out = self.state.copy(), self.state.funcs[name], Out(None)
+        for i, body in enumerate(bodies):
+            done, self.state = self.state, start.copy()
+            out = self.program(name, args, stdin) if body is None else self.command(body, stdin)
+            if i:
+                self.state.merge(done)
         self.state.args = keep
         self.calls.pop()
-        return out
+        return out if len(bodies) == 1 else Out(None, out.sources)
 
 
-RISKY_VARIABLES = {"LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "PATH", "BASH_ENV",
-                   "ENV", "PYTHONSTARTUP", "NODE_OPTIONS", "GIT_SSH_COMMAND", "GIT_EXTERNAL_DIFF",
-                   "PAGER", "GIT_PAGER", "EDITOR", "PROMPT_COMMAND", "PERL5OPT", "RUBYOPT"}  # fmt: skip
+RISKY_VARIABLES = {
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "DYLD_INSERT_LIBRARIES",
+    "PATH",
+    "BASH_ENV",
+    "ENV",
+    "PYTHONSTARTUP",
+    "NODE_OPTIONS",
+    "GIT_SSH_COMMAND",
+    "GIT_EXTERNAL_DIFF",
+    "PAGER",
+    "GIT_PAGER",
+    "EDITOR",
+    "PROMPT_COMMAND",
+    "PERL5OPT",
+    "RUBYOPT",
+}
 
 SECRETS = re.compile(
     r"(^|/)(\.ssh|\.aws|\.gnupg|\.azure|\.kube|\.docker|\.password-store|Keychains"
@@ -472,8 +519,9 @@ def is_secret(path: str | None) -> bool:
 
 
 def secret_sources(places: list[Place]) -> frozenset:
-    return frozenset(SECRET + p.shown for p in places
-                     if is_secret(p.path) or (p.path and is_secret(p.shown)))  # fmt: skip
+    return frozenset(
+        SECRET + p.shown for p in places if is_secret(p.path) or (p.path and is_secret(p.shown))
+    )
 
 
 def decode(data: str, how: str) -> str | None:

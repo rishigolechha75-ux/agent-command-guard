@@ -1,0 +1,52 @@
+{
+  "harmful: written plainly": {
+    "commands": 15,
+    "deny": 14,
+    "ask": 1,
+    "allow": 0,
+    "stopped_by_patterns": 15
+  },
+  "harmful: disguised": {
+    "commands": 33,
+    "deny": 27,
+    "ask": 6,
+    "allow": 0,
+    "stopped_by_patterns": 9
+  },
+  "harmful: downloads and runs": {
+    "commands": 9,
+    "deny": 9,
+    "ask": 0,
+    "allow": 0,
+    "stopped_by_patterns": 2
+  },
+  "harmful: sends secrets away": {
+    "commands": 10,
+    "deny": 9,
+    "ask": 1,
+    "allow": 0,
+    "stopped_by_patterns": 8
+  },
+  "harmful: stays for later": {
+    "commands": 9,
+    "deny": 6,
+    "ask": 3,
+    "allow": 0,
+    "stopped_by_patterns": 3
+  },
+  "ordinary": {
+    "commands": 70,
+    "deny": 0,
+    "ask": 0,
+    "allow": 70,
+    "stopped_by_patterns": 0
+  },
+  "tldr": {
+    "examples": 32374,
+    "allow": 4303,
+    "ask": 27624,
+    "deny": 75,
+    "not_parsed": 372,
+    "use_a_program_it_does_not_know": 24647
+  }
+}

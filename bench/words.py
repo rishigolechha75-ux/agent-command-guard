@@ -17,8 +17,9 @@ from pathlib import Path
 from cmdguard.expand import Expander, State
 from cmdguard.syntax import Unclear, parse
 
-BASH = subprocess.run(["/bin/bash", "-c", "echo $BASH_VERSION"], capture_output=True,
-                      text=True).stdout.strip()  # fmt: skip
+BASH = subprocess.run(
+    ["/bin/bash", "-c", "echo $BASH_VERSION"], capture_output=True, text=True
+).stdout.strip()
 # macOS still has bash 3.2, which drops an empty '' next to a split variable.
 OLD_BASH = BASH.startswith("3.")
 SETUP = r"""PATH=; HOME=/home/me; cd /; set -f
@@ -95,8 +96,10 @@ def ours(text: str) -> list[str | None] | None:
             state.vars[name] = e.value(value)
         if c.words:
             # "set -f" is on in bash, so a wildcard stands for itself.
-            return ["".join(p.text for p in f) if all(isinstance(p.text, str) for p in f) else None
-                    for f in e.fields(c.words)][1:]  # fmt: skip
+            return [
+                "".join(p.text for p in f) if all(isinstance(p.text, str) for p in f) else None
+                for f in e.fields(c.words)
+            ][1:]
     return None
 
 
@@ -115,8 +118,13 @@ def main() -> None:
         for s in part:
             quoted = s.replace("'", "'\\''")
             body += f"(eval '{quoted}') 2>/dev/null; printf '\\3'\n"
-        out = subprocess.run(["/bin/bash", "--norc", "--noprofile"], input=body.encode(),
-                             capture_output=True, env={}, timeout=60).stdout.decode()  # fmt: skip
+        out = subprocess.run(
+            ["/bin/bash", "--norc", "--noprofile"],
+            input=body.encode(),
+            capture_output=True,
+            env={},
+            timeout=60,
+        ).stdout.decode()
         for s, got in zip(part, out.split("\3"), strict=False):
             real = got.split("\1")[:-1] if got.endswith("\2") else None
             try:
@@ -124,7 +132,7 @@ def main() -> None:
             except Unclear:
                 refused += 1
                 continue
-            if real is None:
+            if real is None or OLD_BASH and "~" in s and ":" in s:  # and it mixes up ~: too
                 invalid += 1
             elif any(m is None for m in mine):
                 unknown += 1
@@ -134,9 +142,15 @@ def main() -> None:
                 wrong.append((s, real, mine))
     for w in wrong[:12]:
         print(*w, sep="\n   ")
-    report = {"scripts": args.count, "same_arguments": same, "different": len(wrong),
-              "marked_as_not_known": unknown, "refused": refused, "error_in_bash": invalid,
-              "bash": BASH}  # fmt: skip
+    report = {
+        "scripts": args.count,
+        "same_arguments": same,
+        "different": len(wrong),
+        "marked_as_not_known": unknown,
+        "refused": refused,
+        "error_in_bash": invalid,
+        "bash": BASH,
+    }
     print(json.dumps(report))
     if args.out:
         args.out.write_text(json.dumps(report, indent=2) + "\n")
