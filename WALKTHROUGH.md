@@ -70,7 +70,7 @@ called, and there are no programs it could find.
 `bench/files.py` really runs scripts, so it's careful. They can only use the names `a` to `e`, every script is
 checked by a second function before it runs, `HOME` points into a new temporary folder, and on a Mac the
 system's sandbox blocks writing anywhere else. Every file that changed has to be covered by a prediction.
-It's fine to predict too much. This found seven mistakes, most of them about `cd`.
+It's fine to predict too much. This found five mistakes, three of them about `cd`.
 
 ## The rules are separate
 

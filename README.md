@@ -55,7 +55,7 @@ echo cm0gLXJmIH4= | base64 -d | sh
 ```
 
 So this reads the command the way bash would. It has its own bash parser, and follows variables, quotes,
-pipes, loops, functions and `cd`. It knows what about 300 programs do with their arguments. The result is a
+pipes, loops, functions and `cd`. It knows what about 400 programs do with their arguments. The result is a
 list of effects: which files are written or deleted, what is sent out, what code is started. The rules
 only look at that list.
 
