@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-command-guard"
+version = "0.1.0"
+description = "Works out what a shell command would do before an AI agent runs it"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Rishi Golechha" }]
+dependencies = []
+
+[project.scripts]
+cmdguard = "cmdguard.cli:main"
+
+[tool.setuptools]
+packages = ["cmdguard"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
