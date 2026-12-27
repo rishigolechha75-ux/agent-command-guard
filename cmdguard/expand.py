@@ -248,11 +248,16 @@ class Expander:
         self.state, self.run = state, run
 
     def fields(self, words: list[Word]) -> list[Field]:
-        return [f for w in words for b in braces(w) for f in self._word(b)]
+        out = []
+        for w in words:
+            made = braces(w)
+            for b in made:
+                out += self._word(b, made == [w])
+        return out
 
     def one(self, word: Word) -> Field:
         """A word where no splitting happens, such as a value or a file name."""
-        pieces = [p for part in self._tilde(word) for p in self._part(part, True)]
+        pieces = [p for part in self._tilde(word, False) for p in self._part(part, True)]
         return Field(pieces)
 
     def value(self, word: Word) -> Out:
@@ -266,13 +271,18 @@ class Expander:
         found = [_sources(self.state.vars.get(p.name)) for p in word if isinstance(p, Param)]
         return frozenset().union(*found)
 
-    def _tilde(self, word: Word) -> list:
+    def _tilde(self, word: Word, named: bool) -> list:
+        """``named``: also after an = as in of=~/file, which bash only does for words as written."""
         if not word or not isinstance(word[0], Lit) or word[0].quoted:
             return list(word)
         text = word[0].text
-        named = re.match(r"([A-Za-z_]\w*=)~", text)
-        if named:  # of=~/file
-            return [Lit(named[1], True), *self._tilde((Lit(text[named.end() - 1 :]), *word[1:]))]
+        name = re.match(r"([A-Za-z_]\w*=)~", text) if named else None
+        if name:
+            return [Lit(name[1], True), *self._tilde((Lit(text[name.end() - 1 :]), *word[1:]), False)]
+        if text.startswith("~:"):
+            # bash then leaves variables further on in the word alone, which is
+            # surely a mistake, so do not rely on it.
+            return [Hole()] if len(word) > 1 else [Lit(self.state.home + text[1:], True)]
         m = re.match(r"~([^/]*)", text)
         if not m or ("/" not in text and len(word) > 1):
             return list(word)
@@ -284,11 +294,11 @@ class Expander:
             first = Hole()
         return [first, Lit(text[m.end() :]), *word[1:]]
 
-    def _word(self, word: Word) -> list[Field]:
+    def _word(self, word: Word, as_written: bool = True) -> list[Field]:
         """Expand, then split unquoted results at spaces, as the shell does."""
         out: list[Field] = []
         now: list[Piece] | None = None
-        for part in self._tilde(word):
+        for part in self._tilde(word, as_written):
             if isinstance(part, Param) and part.name in ("@", "*") and not part.op:
                 pieces = self._all_args(part)
             else:
