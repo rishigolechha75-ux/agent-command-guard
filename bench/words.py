@@ -148,7 +148,7 @@ def main() -> None:
         "different": len(wrong),
         "marked_as_not_known": unknown,
         "refused": refused,
-        "error_in_bash": invalid,
+        "not_compared": invalid,
         "bash": BASH,
     }
     print(json.dumps(report))

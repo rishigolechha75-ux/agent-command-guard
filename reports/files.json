@@ -1,7 +1,6 @@
 {
-  "scripts": 4000,
-  "changed": 2612,
-  "nothing changed": 1205,
-  "not run": 182,
-  "missed": 1
+  "scripts": 6000,
+  "changed": 3955,
+  "nothing changed": 1778,
+  "not run": 267
 }

@@ -43,6 +43,7 @@ def test_the_listed_commands(policy, group):
         ("(cd src); touch a", [("write", f"{PROJECT}/a")]),
         ("cd src; touch a", [("write", f"{PROJECT}/src/a"), ("write", f"{PROJECT}/a")]),
         ("cd /x || touch a", [("write", f"{PROJECT}/a")]),
+        ("cd x || true && touch a", [("write", f"{PROJECT}/a"), ("write", f"{PROJECT}/x/a")]),
         ("touch ../../y", [("write", "/home/me/y")]),
         ("touch {a,b}{1..2}", [("write", f"{PROJECT}/{n}") for n in ("a1", "a2", "b1", "b2")]),
         ("a=v; touch $a{b,c}", [("write", None)]),  # really $ab and $ac, which are not set

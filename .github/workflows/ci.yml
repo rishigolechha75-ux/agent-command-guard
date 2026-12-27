@@ -1,0 +1,28 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements-dev.txt && pip install -e .
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+      - name: Words, against a modern bash
+        run: python -m bench.words --count 20000 --start 1000000
+      - name: File changes, against a modern bash
+        run: python -m bench.files --count 1500 --start 1000000
+      - name: Listed commands and tldr examples
+        run: python -m bench.cases

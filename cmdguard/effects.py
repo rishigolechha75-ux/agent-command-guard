@@ -175,12 +175,15 @@ class Shell:
     def seq(self, s: Seq, stdin: Out) -> Out:
         texts: list[str | None] = []
         sources: frozenset = frozenset()
+        last = ""
         skipped: State | None = None  # as it would be if the last && or || had not run
         for op, pipe in s.items:
             if op in (";", "&", "") and skipped is not None:
                 self.state.merge(skipped)
                 skipped = None
             if op in ("&&", "||"):
+                if skipped is not None and op != last:
+                    self.state.merge(skipped)  # a || b && c: c also follows a alone
                 before = self.state.copy()
                 if self._moved_back is not None:
                     # a && b leaves b out if a failed; a || b runs b only then.
@@ -194,6 +197,7 @@ class Shell:
                 # "cd x; rm -rf *": if cd fails, rm still runs, in the old folder.
                 self.state.cwds = either(self.state.cwds, self._moved_back)
             self._moved_back = None
+            last = op
             out = self.pipeline(pipe, stdin)
             texts.append(out.text)
             sources |= out.sources
